@@ -1,0 +1,6 @@
+- Updates kommen ab jetzt aus diesem öffentlichen Repository (kein Token nötig), neuer Release-Schlüssel.
+- Satzbehälter-Schritt beim Ausschalten überspringbar.
+- Bezugsanimation und Fortschrittsbalken folgen dem gemeldeten Bezugsfortschritt.
+- Getränkeansicht schließt nicht mehr sofort nach dem Start („Espresso“ ohne Animation).
+- App-Neustart schaltet eine ausgeschaltete Maschine nicht mehr ein.
+- WMF-Pflegevideos vom Panel in den Pflegeabläufen.

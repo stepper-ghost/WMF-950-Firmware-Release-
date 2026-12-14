@@ -1,0 +1,27 @@
+name: Release veröffentlichen
+# Legt für jeden neuen Ordner releases/vX.Y.Z ein GitHub-Release mit den darin liegenden, bereits signierten Dateien an.
+# Kein Secret nötig: die Signatur (kabine-release.json.sig) wird vor dem Hochladen erzeugt und von der App geprüft.
+on:
+  push:
+    branches: [main]
+    paths: ['releases/**']
+permissions:
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Releases anlegen
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          for d in releases/v*/; do
+            tag=$(basename "$d")
+            if gh release view "$tag" >/dev/null 2>&1; then echo "$tag existiert"; continue; fi
+            for f in kabine-release.json kabine-release.json.sig; do test -f "$d/$f" || { echo "::error::$d/$f fehlt"; exit 1; }; done
+            notes="$d/NOTES.md"; [ -f "$notes" ] || notes=/dev/null
+            gh release create "$tag" --target "$GITHUB_SHA" --title "Kabine ${tag#v}" --notes-file "$notes" \
+              "$d"/*.apk "$d"/*.apk.sha256 "$d/kabine-release.json" "$d/kabine-release.json.sig"
+          done

@@ -1,6 +1,7 @@
 name: Release veröffentlichen
 # Legt für jeden neuen Ordner releases/vX.Y.Z ein GitHub-Release mit den darin liegenden, bereits signierten Dateien an.
-# Kein Secret nötig: die Signatur (kabine-release.json.sig) wird vor dem Hochladen erzeugt und von der App geprüft.
+# Signatur: liegt kabine-release.json.sig schon im Ordner (Hauptschlüssel vom PC), wird sie genommen.
+# Fehlt sie, signiert der Workflow mit dem CI-Schlüssel aus dem Secret KABINE_CI_KEY (ab Firmware 0.10.59 akzeptiert).
 on:
   push:
     branches: [main]
@@ -15,12 +16,23 @@ jobs:
       - name: Releases anlegen
         env:
           GH_TOKEN: ${{ github.token }}
+          CI_KEY: ${{ secrets.KABINE_CI_KEY }}
         run: |
           set -euo pipefail
           for d in releases/v*/; do
             tag=$(basename "$d")
             if gh release view "$tag" >/dev/null 2>&1; then echo "$tag existiert"; continue; fi
-            for f in kabine-release.json kabine-release.json.sig; do test -f "$d/$f" || { echo "::error::$d/$f fehlt"; exit 1; }; done
+            test -f "$d/kabine-release.json" || { echo "::error::$d/kabine-release.json fehlt"; exit 1; }
+            if [ ! -f "$d/kabine-release.json.sig" ]; then
+              [ -n "${CI_KEY:-}" ] || { echo "::error::$d ohne Signatur und Secret KABINE_CI_KEY fehlt"; exit 1; }
+              umask 077; printf '%s\n' "$CI_KEY" > "$RUNNER_TEMP/ci.pem"
+              openssl dgst -sha256 -sign "$RUNNER_TEMP/ci.pem" -out "$d/kabine-release.json.sig" "$d/kabine-release.json"
+              rm -f "$RUNNER_TEMP/ci.pem"
+              # Selbstprüfung: APK-Prüfsumme muss zum Manifest passen
+              apk=$(python3 -c "import json;print(json.load(open('$d/kabine-release.json'))['apk'])")
+              want=$(python3 -c "import json;print(json.load(open('$d/kabine-release.json'))['sha256'])")
+              have=$(sha256sum "$d/$apk" | cut -d' ' -f1); [ "$want" = "$have" ] || { echo "::error::Prüfsumme $apk stimmt nicht"; exit 1; }
+            fi
             notes="$d/NOTES.md"; [ -f "$notes" ] || notes=/dev/null
             gh release create "$tag" --target "$GITHUB_SHA" --title "Kabine ${tag#v}" --notes-file "$notes" \
               "$d"/*.apk "$d"/*.apk.sha256 "$d/kabine-release.json" "$d/kabine-release.json.sig"
